@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using BatchImageProcessor.Core.Models;
 using BatchImageProcessor.Core.Services;
@@ -17,7 +19,6 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm = new();
     private readonly BatchProcessor _processor = new();
     private CancellationTokenSource? _cancellation;
-    private BatchStatistics? _statistics;
     private static string SettingsPath => Environment.GetEnvironmentVariable("BATCHIMAGE_SETTINGS") ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "BatchImageProcessor", "settings.json");
@@ -53,6 +54,19 @@ public partial class MainWindow : Window
         });
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        int dark = 1;
+        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    private void ChooseTiff(object sender, RoutedEventArgs e) => _vm.Format = "tiff";
+    private void ResetSettings(object sender, RoutedEventArgs e) => _vm.ResetSettings();
+
     private void AddFiles(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Multiselect = true, Filter = "Изображения|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff;*.webp" };
@@ -72,7 +86,11 @@ public partial class MainWindow : Window
 
     private void AddPaths(IEnumerable<string> paths, bool recursive = false)
     {
-        try { _vm.AddFiles(BatchFilePlanner.Discover(paths, recursive)); }
+        try
+        {
+            _vm.AddFiles(BatchFilePlanner.Discover(paths, recursive));
+            _vm.Message = _vm.Files.Count == 0 ? "Добавьте изображения для обработки." : "Готово к обработке.";
+        }
         catch (Exception ex) { _vm.Message = ex.Message; }
     }
 
@@ -94,7 +112,7 @@ public partial class MainWindow : Window
         _vm.Files.Clear();
         _vm.Logs.Clear();
         _vm.Progress = 0;
-        _statistics = null;
+        _vm.Statistics = null;
         _vm.Message = "Добавьте изображения для обработки.";
     }
 
@@ -106,7 +124,7 @@ public partial class MainWindow : Window
             try
             {
                 _vm.Restore(SessionStore.Load(dialog.FileName));
-                _statistics = null;
+                _vm.Statistics = null;
                 _vm.Logs.Clear();
                 _vm.Progress = 0;
                 _vm.Message = "Сеанс загружен.";
@@ -134,18 +152,18 @@ public partial class MainWindow : Window
             var session = CaptureSession();
             var options = session.ToProcessingOptions();
             var request = BatchFilePlanner.Plan(session);
-            _statistics = null;
+            _vm.Statistics = null;
             foreach (var row in _vm.Files)
                 row.Reset();
             _vm.Logs.Clear();
             _vm.Progress = 0;
             _vm.Busy = true;
             _cancellation = new CancellationTokenSource();
-            _statistics = await _processor.ProcessAsync(request, options, session.Threads, _cancellation.Token);
-            var s = _statistics;
+            var s = await _processor.ProcessAsync(request, options, session.Threads, _cancellation.Token);
             // Сначала отображаем все поставленные в очередь события прогресса и результатов.
             await Dispatcher.InvokeAsync(() =>
             {
+                _vm.Statistics = s;
                 _vm.Progress = 100;
                 _vm.Message = $"Готово {s.SucceededFiles} · ошибок {s.FailedFiles} · отменено {s.CancelledFiles} · {s.OriginalBytes:N0} → {s.OutputBytes:N0} байт · {s.SavingsPercent:F1}% · {s.Elapsed.TotalSeconds:F2} с";
             }, System.Windows.Threading.DispatcherPriority.Background);
@@ -163,11 +181,11 @@ public partial class MainWindow : Window
 
     private void ExportCsv(object sender, RoutedEventArgs e)
     {
-        if (_statistics is null) { _vm.Message = "Сначала выполните обработку."; return; }
+        if (_vm.Statistics is not { } statistics) { _vm.Message = "Сначала выполните обработку."; return; }
         var dialog = new SaveFileDialog { Filter = "CSV|*.csv", FileName = "report.csv" };
         if (dialog.ShowDialog() == true)
         {
-            try { StatisticsExporter.SaveCsv(dialog.FileName, _statistics); _vm.Message = "Отчёт сохранён."; }
+            try { StatisticsExporter.SaveCsv(dialog.FileName, statistics); _vm.Message = "Отчёт сохранён."; }
             catch (Exception ex) { _vm.Message = ex.Message; }
         }
     }
