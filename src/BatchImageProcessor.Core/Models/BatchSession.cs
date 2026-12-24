@@ -51,7 +51,7 @@ public sealed record BatchSession
         var options = new ProcessingOptions
         {
             Operations = operations.AsReadOnly(), PreserveDates = PreserveDates,
-            JpegQuality = JpegQuality, TiffCompression = new(Compression, DeflateLevel, JpegQuality)
+            Compression = Compression, DeflateLevel = DeflateLevel, JpegQuality = JpegQuality
         };
         options.Validate();
         return options;

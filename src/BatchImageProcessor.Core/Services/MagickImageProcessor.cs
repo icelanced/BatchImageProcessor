@@ -51,7 +51,7 @@ public sealed class MagickImageProcessor : IImageProcessor
 
                 image.Format = format;
                 if (format == MagickFormat.Tiff)
-                    ConfigureTiff(image, options.TiffCompression);
+                    ConfigureTiff(image, options);
                 else if (format == MagickFormat.Jpeg)
                     ConfigureJpeg(image, options.JpegQuality);
             }
@@ -93,9 +93,9 @@ public sealed class MagickImageProcessor : IImageProcessor
             _ => throw new NotSupportedException("Неподдерживаемое расширение файла.")
         };
 
-    private static void ConfigureTiff(IMagickImage<ushort> image, TiffCompressionOptions options)
+    private static void ConfigureTiff(IMagickImage<ushort> image, ProcessingOptions options)
     {
-        image.Settings.Compression = options.Method switch
+        image.Settings.Compression = options.Compression switch
         {
             TiffCompression.None => CompressionMethod.NoCompression,
             TiffCompression.Lzw => CompressionMethod.LZW,
@@ -106,9 +106,9 @@ public sealed class MagickImageProcessor : IImageProcessor
         };
 
         // TIFF-кодек ImageMagick использует десятки Quality как уровень Deflate.
-        if (options.Method == TiffCompression.Deflate)
+        if (options.Compression == TiffCompression.Deflate)
             image.Quality = (uint)(options.DeflateLevel * 10);
-        if (options.Method == TiffCompression.Jpeg)
+        if (options.Compression == TiffCompression.Jpeg)
             ConfigureJpeg(image, options.JpegQuality);
     }
 

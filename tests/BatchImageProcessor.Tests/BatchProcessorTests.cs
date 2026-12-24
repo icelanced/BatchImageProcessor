@@ -47,7 +47,7 @@ public sealed class BatchProcessorTests
 
         var statistics = await processor.ProcessAsync(
             requests,
-            new ProcessingOptions { TiffCompression = new(TiffCompression.Deflate, 9) },
+            new ProcessingOptions { Compression = TiffCompression.Deflate, DeflateLevel = 9 },
             maxDegreeOfParallelism: 2);
 
         Assert.That(statistics.TotalFiles, Is.EqualTo(4));

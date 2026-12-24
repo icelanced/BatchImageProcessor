@@ -4,6 +4,7 @@ using BatchImageProcessor.Core.Services;
 
 var root = new RootCommand("Пакетная обработка изображений и TIFF-сжатие.");
 var process = new Command("process", "Выполнить пакетную обработку.");
+var defaults = new BatchSession();
 
 Option<T> Add<T>(string name, string description, T defaultValue)
 {
@@ -14,25 +15,25 @@ Option<T> Add<T>(string name, string description, T defaultValue)
 
 var input = Add<string[]>("--input", "Исходные файлы или папки.", []);
 input.AllowMultipleArgumentsPerToken = true;
-var output = Add("--output", "Каталог результата.", "");
-var format = Add("--format", "original, tiff, jpg, png, bmp или webp.", "tiff");
-var compression = Add("--compression", "Метод TIFF-сжатия.", TiffCompression.Lzw);
-var level = Add("--level", "Уровень Deflate (1–9).", 6);
-var quality = Add("--quality", "Качество JPEG (1–100).", 85);
-var threads = Add("--threads", "Параллельных задач (1–64).", Math.Clamp(Environment.ProcessorCount, 1, 4));
+var output = Add("--output", "Каталог результата.", defaults.OutputDirectory);
+var format = Add("--format", "original, tiff, jpg, png, bmp или webp.", defaults.Format);
+var compression = Add("--compression", "Метод TIFF-сжатия.", defaults.Compression);
+var level = Add("--level", "Уровень Deflate (1–9).", defaults.DeflateLevel);
+var quality = Add("--quality", "Качество JPEG (1–100).", defaults.JpegQuality);
+var threads = Add("--threads", "Параллельных задач (1–64).", defaults.Threads);
 var dates = Add("--preserve-dates", "Сохранить даты исходных файлов.", false);
 var recursive = Add("--recursive", "Просмотреть вложенные папки.", false);
-var width = Add("--width", "Новая ширина.", 0u);
-var height = Add("--height", "Новая высота.", 0u);
-var exact = Add("--exact-size", "Изменять пропорции при изменении размера.", false);
-var rotate = Add("--rotate", "Вращение в градусах.", 0d);
-var flipH = Add("--flip-horizontal", "Горизонтальное отражение.", false);
-var flipV = Add("--flip-vertical", "Вертикальное отражение.", false);
-var gray = Add("--grayscale", "Оттенки серого.", false);
-var cropX = Add("--crop-x", "Координата X обрезки.", 0);
-var cropY = Add("--crop-y", "Координата Y обрезки.", 0);
-var cropW = Add("--crop-width", "Ширина обрезки.", 0u);
-var cropH = Add("--crop-height", "Высота обрезки.", 0u);
+var width = Add("--width", "Новая ширина.", defaults.Width);
+var height = Add("--height", "Новая высота.", defaults.Height);
+var exact = Add("--exact-size", "Изменять пропорции при изменении размера.", !defaults.PreserveAspectRatio);
+var rotate = Add("--rotate", "Вращение в градусах.", defaults.Rotation);
+var flipH = Add("--flip-horizontal", "Горизонтальное отражение.", defaults.FlipHorizontal);
+var flipV = Add("--flip-vertical", "Вертикальное отражение.", defaults.FlipVertical);
+var gray = Add("--grayscale", "Оттенки серого.", defaults.Grayscale);
+var cropX = Add("--crop-x", "Координата X обрезки.", defaults.CropX);
+var cropY = Add("--crop-y", "Координата Y обрезки.", defaults.CropY);
+var cropW = Add("--crop-width", "Ширина обрезки.", defaults.CropWidth);
+var cropH = Add("--crop-height", "Высота обрезки.", defaults.CropHeight);
 var sessionPath = Add("--session", "Загрузить сохранённый JSON-сеанс.", "");
 var saveSession = Add("--save-session", "Записать конфигурацию в JSON.", "");
 var report = Add("--report", "Сохранить CSV-отчёт.", "");
@@ -105,8 +106,6 @@ process.SetAction(async (parsed, token) =>
 
 root.Subcommands.Add(process);
 root.SetAction(_ => Console.WriteLine(HelpText.Cli));
-if (args.Length != 0 && args[0] != "process" && !args[0].StartsWith('-'))
-    return RunLegacy(args);
 return await root.Parse(args).InvokeAsync();
 
 static void EnsureAuxiliaryPath(string path, IReadOnlyList<BatchFileRequest> requests)
@@ -116,29 +115,4 @@ static void EnsureAuxiliaryPath(string path, IReadOnlyList<BatchFileRequest> req
     var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     if (requests.Any(r => string.Equals(r.InputPath, full, comparison) || string.Equals(r.OutputPath, full, comparison)))
         throw new ArgumentException("Путь отчёта или сеанса совпадает с изображением.");
-}
-
-static int RunLegacy(string[] arguments)
-{
-    try
-    {
-        var values = arguments.Where(value => value != "--preserve-dates").ToArray();
-        if (values.Length is < 2 or > 4)
-            throw new ArgumentException("Укажите входной и выходной файлы. Используйте --help.");
-        var method = values.Length >= 3 ? Enum.Parse<TiffCompression>(values[2], true) : TiffCompression.Lzw;
-        int level = values.Length == 4 ? int.Parse(values[3]) : method == TiffCompression.Jpeg ? 85 : 6;
-        if (values.Length == 4 && method is not (TiffCompression.Deflate or TiffCompression.Jpeg))
-            throw new ArgumentException("Уровень применим к JPEG или Deflate.");
-        var session = new BatchSession
-        {
-            PreserveDates = arguments.Contains("--preserve-dates"),
-            Compression = method,
-            DeflateLevel = method == TiffCompression.Deflate ? level : 6,
-            JpegQuality = method == TiffCompression.Jpeg ? level : 85
-        };
-        var result = new MagickImageProcessor().Process(values[0], values[1], session.ToProcessingOptions());
-        Console.WriteLine($"{result.OriginalBytes:N0} → {result.OutputBytes:N0} байт; {result.SavingsPercent:F1}%; {result.Elapsed.TotalSeconds:F2} с");
-        return 0;
-    }
-    catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
 }

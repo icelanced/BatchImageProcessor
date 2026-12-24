@@ -50,7 +50,7 @@ public sealed class ImageProcessorTests
         string output = Path.Combine(_directory, "result.tiff");
         _processor.Process(CreatePng(), output, new ProcessingOptions
         {
-            TiffCompression = new(method)
+            Compression = method
         });
 
         using var image = new MagickImage(output);
@@ -73,7 +73,7 @@ public sealed class ImageProcessorTests
         var result = _processor.Process(input, output, new ProcessingOptions
         {
             Operations = [new RotateOperation(90)],
-            TiffCompression = new(TiffCompression.Lzw)
+            Compression = TiffCompression.Lzw
         });
 
         using var processed = new MagickImageCollection(output);
@@ -106,9 +106,9 @@ public sealed class ImageProcessorTests
         }
 
         var fast = _processor.Process(input, Path.Combine(_directory, "fast.tiff"),
-            new ProcessingOptions { TiffCompression = new(TiffCompression.Deflate, 1) });
+            new ProcessingOptions { Compression = TiffCompression.Deflate, DeflateLevel = 1 });
         var best = _processor.Process(input, Path.Combine(_directory, "best.tiff"),
-            new ProcessingOptions { TiffCompression = new(TiffCompression.Deflate, 9) });
+            new ProcessingOptions { Compression = TiffCompression.Deflate, DeflateLevel = 9 });
 
         using var source = new MagickImage(input);
         using var compressed = new MagickImage(best.OutputPath);
