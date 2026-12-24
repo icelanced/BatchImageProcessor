@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Markup;
 using BatchImageProcessor.Core.Models;
 using BatchImageProcessor.Core.Services;
 using BatchImageProcessor.Gui.ViewModels;
@@ -21,6 +24,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        Language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
         InitializeComponent();
         DataContext = _vm;
         _vm.OutputDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Processed");
@@ -116,7 +120,7 @@ public partial class MainWindow : Window
         var dialog = new SaveFileDialog { Filter = "Сеанс JSON|*.json", FileName = "session.json" };
         if (dialog.ShowDialog() == true)
         {
-            try { SessionStore.Save(dialog.FileName, _vm.Capture()); _vm.Message = "Сеанс сохранён."; }
+            try { SessionStore.Save(dialog.FileName, CaptureSession()); _vm.Message = "Сеанс сохранён."; }
             catch (Exception ex) { _vm.Message = ex.Message; }
         }
     }
@@ -127,7 +131,7 @@ public partial class MainWindow : Window
             return;
         try
         {
-            var session = _vm.Capture();
+            var session = CaptureSession();
             var options = session.ToProcessingOptions();
             var request = BatchFilePlanner.Plan(session);
             _statistics = null;
@@ -209,7 +213,18 @@ public partial class MainWindow : Window
             e.Cancel = true;
             return;
         }
-        try { SessionStore.Save(SettingsPath, _vm.Capture()); }
+        try { SessionStore.Save(SettingsPath, CaptureSession()); }
         catch (Exception ex) { MessageBox.Show(this, $"Не удалось сохранить настройки: {ex.Message}"); }
     }
+
+    private BatchSession CaptureSession()
+    {
+        if (HasInputErrors(this))
+            throw new ArgumentException("Проверьте выделенные числовые поля.");
+        return _vm.Capture();
+    }
+
+    private static bool HasInputErrors(DependencyObject element) =>
+        Validation.GetHasError(element) || LogicalTreeHelper.GetChildren(element)
+            .OfType<DependencyObject>().Any(HasInputErrors);
 }

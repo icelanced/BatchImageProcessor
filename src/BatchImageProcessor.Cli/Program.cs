@@ -77,7 +77,7 @@ process.SetAction(async (parsed, token) =>
                 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new ArgumentException("Укажите разные пути для JSON-сеанса и CSV-отчёта.");
         if (!string.IsNullOrEmpty(save))
-            SessionStore.Save(save, session with { OutputDirectory = Path.GetFullPath(session.OutputDirectory) });
+            SessionStore.Save(save, session);
 
         var processor = new BatchProcessor();
         processor.ProgressChanged += (_, e) => Console.WriteLine($"[{e.Percent:F0}%] {e.CompletedFiles}/{e.TotalFiles}");
@@ -92,19 +92,13 @@ process.SetAction(async (parsed, token) =>
                 Console.WriteLine($"{Path.GetFileName(result.InputPath)}: {result.OriginalBytes:N0} → {result.OutputBytes:N0} байт, {result.SavingsPercent:F1}%, {result.Elapsed.TotalSeconds:F2} с");
         };
 
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
-        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-        Console.CancelKeyPress += handler;
-        try
-        {
-            var stats = await processor.ProcessAsync(requests, options, session.Threads, cancellation.Token);
-            Console.WriteLine($"Итого: {stats.SucceededFiles} успешно, {stats.FailedFiles} ошибок, {stats.CancelledFiles} отменено.");
-            Console.WriteLine($"{stats.OriginalBytes:N0} → {stats.OutputBytes:N0} байт; экономия {stats.SavingsPercent:F2}%; коэффициент {stats.CompressionRatio:F2}; {stats.Elapsed.TotalSeconds:F2} с.");
-            if (!string.IsNullOrEmpty(csv))
-                StatisticsExporter.SaveCsv(csv, stats);
-            return stats.WasCancelled ? 130 : stats.FailedFiles > 0 ? 1 : 0;
-        }
-        finally { Console.CancelKeyPress -= handler; }
+        // System.CommandLine передаёт токен отмены при Ctrl+C.
+        var stats = await processor.ProcessAsync(requests, options, session.Threads, token);
+        Console.WriteLine($"Итого: {stats.SucceededFiles} успешно, {stats.FailedFiles} ошибок, {stats.CancelledFiles} отменено.");
+        Console.WriteLine($"{stats.OriginalBytes:N0} → {stats.OutputBytes:N0} байт; экономия {stats.SavingsPercent:F2}%; коэффициент {stats.CompressionRatio:F2}; {stats.Elapsed.TotalSeconds:F2} с.");
+        if (!string.IsNullOrEmpty(csv))
+            StatisticsExporter.SaveCsv(csv, stats);
+        return stats.WasCancelled ? 130 : stats.FailedFiles > 0 ? 1 : 0;
     }
     catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
 });
@@ -135,13 +129,14 @@ static int RunLegacy(string[] arguments)
         int level = values.Length == 4 ? int.Parse(values[3]) : method == TiffCompression.Jpeg ? 85 : 6;
         if (values.Length == 4 && method is not (TiffCompression.Deflate or TiffCompression.Jpeg))
             throw new ArgumentException("Уровень применим к JPEG или Deflate.");
-        var result = new MagickImageProcessor().Process(values[0], values[1], new ProcessingOptions
+        var session = new BatchSession
         {
             PreserveDates = arguments.Contains("--preserve-dates"),
-            TiffCompression = new(method, method == TiffCompression.Deflate ? level : 6,
-                method == TiffCompression.Jpeg ? level : 85),
+            Compression = method,
+            DeflateLevel = method == TiffCompression.Deflate ? level : 6,
             JpegQuality = method == TiffCompression.Jpeg ? level : 85
-        });
+        };
+        var result = new MagickImageProcessor().Process(values[0], values[1], session.ToProcessingOptions());
         Console.WriteLine($"{result.OriginalBytes:N0} → {result.OutputBytes:N0} байт; {result.SavingsPercent:F1}%; {result.Elapsed.TotalSeconds:F2} с");
         return 0;
     }

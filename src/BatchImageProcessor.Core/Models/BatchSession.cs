@@ -5,25 +5,25 @@ namespace BatchImageProcessor.Core.Models;
 
 public sealed record BatchSession
 {
-    public List<string> Files { get; init; } = [];
-    public string OutputDirectory { get; init; } = "";
-    public string Format { get; init; } = "tiff";
-    public TiffCompression Compression { get; init; } = TiffCompression.Lzw;
-    public int DeflateLevel { get; init; } = 6;
-    public int JpegQuality { get; init; } = 85;
-    public int Threads { get; init; } = Math.Clamp(Environment.ProcessorCount, 1, 4);
-    public bool PreserveDates { get; init; } = true;
-    public uint Width { get; init; }
-    public uint Height { get; init; }
-    public bool PreserveAspectRatio { get; init; } = true;
-    public double Rotation { get; init; }
-    public bool FlipHorizontal { get; init; }
-    public bool FlipVertical { get; init; }
-    public bool Grayscale { get; init; }
-    public int CropX { get; init; }
-    public int CropY { get; init; }
-    public uint CropWidth { get; init; }
-    public uint CropHeight { get; init; }
+    public List<string> Files { get; set; } = [];
+    public string OutputDirectory { get; set; } = "";
+    public string Format { get; set; } = "tiff";
+    public TiffCompression Compression { get; set; } = TiffCompression.Lzw;
+    public int DeflateLevel { get; set; } = 6;
+    public int JpegQuality { get; set; } = 85;
+    public int Threads { get; set; } = Math.Clamp(Environment.ProcessorCount, 1, 4);
+    public bool PreserveDates { get; set; } = true;
+    public uint Width { get; set; }
+    public uint Height { get; set; }
+    public bool PreserveAspectRatio { get; set; } = true;
+    public double Rotation { get; set; }
+    public bool FlipHorizontal { get; set; }
+    public bool FlipVertical { get; set; }
+    public bool Grayscale { get; set; }
+    public int CropX { get; set; }
+    public int CropY { get; set; }
+    public uint CropWidth { get; set; }
+    public uint CropHeight { get; set; }
 
     public ProcessingOptions ToProcessingOptions()
     {

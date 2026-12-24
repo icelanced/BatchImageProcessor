@@ -67,32 +67,32 @@
                         <TextBlock Text="Настройки обработки" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,14"/>
                         <TextBlock Text="Выходная папка"/>
                         <DockPanel><Button DockPanel.Dock="Right" Click="SelectOutput" Margin="6,3,0,8">Обзор</Button><TextBox Text="{Binding OutputDirectory,UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
-                        <TextBlock Text="Формат результата"/><ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
-                        <TextBlock Text="Метод TIFF-сжатия"/><ComboBox ItemsSource="{Binding CompressionMethods}" SelectedItem="{Binding Compression}"/>
+                        <TextBlock Text="Формат результата"/><ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Settings.Format}"/>
+                        <TextBlock Text="Метод TIFF-сжатия"/><ComboBox ItemsSource="{Binding CompressionMethods}" SelectedItem="{Binding Settings.Compression}"/>
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <StackPanel Margin="0,0,5,0"><TextBlock Text="Deflate (1–9)"/><TextBox Text="{Binding Level,UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                            <StackPanel Grid.Column="1" Margin="5,0,0,0"><TextBlock Text="JPEG (1–100)"/><TextBox Text="{Binding Quality,UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                            <StackPanel Margin="0,0,5,0"><TextBlock Text="Deflate (1–9)"/><TextBox Text="{Binding Settings.DeflateLevel,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
+                            <StackPanel Grid.Column="1" Margin="5,0,0,0"><TextBlock Text="JPEG (1–100)"/><TextBox Text="{Binding Settings.JpegQuality,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
                         </Grid>
-                        <TextBlock Text="Параллельных задач"/><TextBox Text="{Binding Threads,UpdateSourceTrigger=PropertyChanged}"/>
-                        <CheckBox Content="Сохранять даты файлов" IsChecked="{Binding PreserveDates}"/>
+                        <TextBlock Text="Параллельных задач"/><TextBox Text="{Binding Settings.Threads,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                        <CheckBox Content="Сохранять даты файлов" IsChecked="{Binding Settings.PreserveDates}"/>
                         <Separator Margin="0,9,0,12"/>
                         <TextBlock Text="Трансформации" FontWeight="SemiBold" FontSize="16"/>
                         <TextBlock Text="Размер (0 × 0 = исходный)" Margin="0,9,0,0"/>
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <TextBox Margin="0,3,5,8" Text="{Binding Width,UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBox Grid.Column="1" Margin="5,3,0,8" Text="{Binding Height,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Margin="0,3,5,8" Text="{Binding Settings.Width,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                            <TextBox Grid.Column="1" Margin="5,3,0,8" Text="{Binding Settings.Height,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
                         </Grid>
-                        <CheckBox Content="Сохранять пропорции" IsChecked="{Binding Aspect}"/>
-                        <TextBlock Text="Поворот, градусы"/><TextBox Text="{Binding Rotation,UpdateSourceTrigger=PropertyChanged}"/>
-                        <CheckBox Content="Отразить по горизонтали" IsChecked="{Binding Horizontal}"/>
-                        <CheckBox Content="Отразить по вертикали" IsChecked="{Binding Vertical}"/>
-                        <CheckBox Content="Оттенки серого" IsChecked="{Binding Gray}"/>
+                        <CheckBox Content="Сохранять пропорции" IsChecked="{Binding Settings.PreserveAspectRatio}"/>
+                        <TextBlock Text="Поворот, градусы"/><TextBox Text="{Binding Settings.Rotation,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                        <CheckBox Content="Отразить по горизонтали" IsChecked="{Binding Settings.FlipHorizontal}"/>
+                        <CheckBox Content="Отразить по вертикали" IsChecked="{Binding Settings.FlipVertical}"/>
+                        <CheckBox Content="Оттенки серого" IsChecked="{Binding Settings.Grayscale}"/>
                         <TextBlock Text="Обрезка (X, Y, ширина, высота)" Margin="0,12,0,0"/>
                         <UniformGrid Columns="2">
-                            <TextBox Margin="0,3,5,3" Text="{Binding CropX,UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBox Margin="5,3,0,3" Text="{Binding CropY,UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBox Margin="0,3,5,3" Text="{Binding CropWidth,UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBox Margin="5,3,0,3" Text="{Binding CropHeight,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Margin="0,3,5,3" Text="{Binding Settings.CropX,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                            <TextBox Margin="5,3,0,3" Text="{Binding Settings.CropY,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                            <TextBox Margin="0,3,5,3" Text="{Binding Settings.CropWidth,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
+                            <TextBox Margin="5,3,0,3" Text="{Binding Settings.CropHeight,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
                         </UniformGrid>
                     </StackPanel>
                 </ScrollViewer>
