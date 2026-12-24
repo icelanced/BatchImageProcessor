@@ -1,0 +1,102 @@
+<Window x:Class="BatchImageProcessor.Gui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BatchImageProcessor — пакетная обработка" Height="820" Width="1280"
+        MinHeight="650" MinWidth="940" Background="#F4F5F7" FontFamily="Segoe UI" Foreground="#17223A"
+        AllowDrop="True" Drop="DropFiles" PreviewKeyDown="HandleKey" Closing="WindowClosing">
+    <Window.Resources>
+        <Style TargetType="Button"><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#CBD4E0"/><Setter Property="Foreground" Value="#17223A"/></Style>
+        <Style TargetType="TextBox"><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="0,3,0,8"/><Setter Property="BorderBrush" Value="#CBD4E0"/></Style>
+        <Style TargetType="ComboBox"><Setter Property="Padding" Value="5"/><Setter Property="Margin" Value="0,3,0,8"/></Style>
+        <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,6,0,6"/></Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#16243B" Padding="24,18">
+            <Grid><StackPanel><TextBlock Text="BatchImageProcessor" FontWeight="SemiBold" FontSize="26" Foreground="White"/>
+                <TextBlock Text="Пакетная обработка и TIFF-сжатие" Foreground="#C5D1E4" FontSize="13"/></StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Click="ShowHelp">Справка · F1</Button></Grid>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="White" Padding="20,12" BorderBrush="#D9E0E9" BorderThickness="0,1,0,0">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button Click="Start" IsEnabled="{Binding CanEdit}" Background="#206B60" Foreground="White" FontWeight="SemiBold">Начать обработку</Button>
+                        <Button Click="Cancel" IsEnabled="{Binding Busy}">Отмена</Button>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                </DockPanel>
+                <ProgressBar Height="9" Minimum="0" Maximum="100" Value="{Binding Progress,Mode=OneWay}" Foreground="#206B60"/>
+            </StackPanel>
+        </Border>
+        <Grid Margin="20">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="330"/></Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" Margin="0,0,16,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="150"/></Grid.RowDefinitions>
+                <WrapPanel Margin="0,0,0,12">
+                    <Button Click="AddFiles" IsEnabled="{Binding CanEdit}">+ Файлы</Button>
+                    <Button Click="AddFolder" IsEnabled="{Binding CanEdit}">+ Папка</Button>
+                    <Button Click="RemoveFiles" IsEnabled="{Binding CanEdit}">Удалить</Button>
+                    <Button Click="ClearFiles" IsEnabled="{Binding CanEdit}">Очистить</Button>
+                    <Button Click="LoadSession" IsEnabled="{Binding CanEdit}">Открыть сеанс</Button>
+                    <Button Click="SaveSession" IsEnabled="{Binding CanEdit}">Сохранить</Button>
+                    <Button Click="ExportCsv" IsEnabled="{Binding CanEdit}">CSV</Button>
+                </WrapPanel>
+                <DataGrid Grid.Row="1" x:Name="FilesGrid" ItemsSource="{Binding Files}" AutoGenerateColumns="False"
+                    CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True" SelectionMode="Extended"
+                    Background="White" HeadersVisibility="Column" GridLinesVisibility="Horizontal" BorderBrush="#D9E0E9"
+                    AlternatingRowBackground="#F6F8FA" RowHeaderWidth="0" FontSize="13">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Файл" Binding="{Binding Name}" Width="2*"/>
+                        <DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="86"/>
+                        <DataGridTextColumn Header="Байт до" Binding="{Binding Before}" Width="88"/>
+                        <DataGridTextColumn Header="Байт после" Binding="{Binding After}" Width="88"/>
+                        <DataGridTextColumn Header="Коэфф." Binding="{Binding Ratio}" Width="65"/>
+                        <DataGridTextColumn Header="Экономия" Binding="{Binding Savings}" Width="77"/>
+                        <DataGridTextColumn Header="Время" Binding="{Binding Time}" Width="65"/>
+                        <DataGridTextColumn Header="Путь / ошибка" Binding="{Binding Detail}" Width="2*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <Border Grid.Row="2" Margin="0,12,0,0" Background="White" BorderBrush="#D9E0E9" BorderThickness="1" Padding="10">
+                    <DockPanel><TextBlock DockPanel.Dock="Top" FontWeight="SemiBold" Text="Журнал событий" Margin="0,0,0,8"/>
+                        <ListBox x:Name="LogList" ItemsSource="{Binding Logs}" BorderThickness="0" FontSize="12"/></DockPanel>
+                </Border>
+            </Grid>
+            <Border Grid.Column="1" Background="White" BorderBrush="#D9E0E9" BorderThickness="1" Padding="16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel IsEnabled="{Binding CanEdit}">
+                        <TextBlock Text="Настройки обработки" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,14"/>
+                        <TextBlock Text="Выходная папка"/>
+                        <DockPanel><Button DockPanel.Dock="Right" Click="SelectOutput" Margin="6,3,0,8">Обзор</Button><TextBox Text="{Binding OutputDirectory,UpdateSourceTrigger=PropertyChanged}"/></DockPanel>
+                        <TextBlock Text="Формат результата"/><ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"/>
+                        <TextBlock Text="Метод TIFF-сжатия"/><ComboBox ItemsSource="{Binding CompressionMethods}" SelectedItem="{Binding Compression}"/>
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,5,0"><TextBlock Text="Deflate (1–9)"/><TextBox Text="{Binding Level,UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                            <StackPanel Grid.Column="1" Margin="5,0,0,0"><TextBlock Text="JPEG (1–100)"/><TextBox Text="{Binding Quality,UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                        </Grid>
+                        <TextBlock Text="Параллельных задач"/><TextBox Text="{Binding Threads,UpdateSourceTrigger=PropertyChanged}"/>
+                        <CheckBox Content="Сохранять даты файлов" IsChecked="{Binding PreserveDates}"/>
+                        <Separator Margin="0,9,0,12"/>
+                        <TextBlock Text="Трансформации" FontWeight="SemiBold" FontSize="16"/>
+                        <TextBlock Text="Размер (0 × 0 = исходный)" Margin="0,9,0,0"/>
+                        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <TextBox Margin="0,3,5,8" Text="{Binding Width,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Grid.Column="1" Margin="5,3,0,8" Text="{Binding Height,UpdateSourceTrigger=PropertyChanged}"/>
+                        </Grid>
+                        <CheckBox Content="Сохранять пропорции" IsChecked="{Binding Aspect}"/>
+                        <TextBlock Text="Поворот, градусы"/><TextBox Text="{Binding Rotation,UpdateSourceTrigger=PropertyChanged}"/>
+                        <CheckBox Content="Отразить по горизонтали" IsChecked="{Binding Horizontal}"/>
+                        <CheckBox Content="Отразить по вертикали" IsChecked="{Binding Vertical}"/>
+                        <CheckBox Content="Оттенки серого" IsChecked="{Binding Gray}"/>
+                        <TextBlock Text="Обрезка (X, Y, ширина, высота)" Margin="0,12,0,0"/>
+                        <UniformGrid Columns="2">
+                            <TextBox Margin="0,3,5,3" Text="{Binding CropX,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Margin="5,3,0,3" Text="{Binding CropY,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Margin="0,3,5,3" Text="{Binding CropWidth,UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBox Margin="5,3,0,3" Text="{Binding CropHeight,UpdateSourceTrigger=PropertyChanged}"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

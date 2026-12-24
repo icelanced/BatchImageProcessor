@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BatchImageProcessor.Core/BatchImageProcessor.Core.csproj" />
+    <Project Path="src/BatchImageProcessor.Gui/BatchImageProcessor.Gui.csproj" />
+    <Project Path="src/BatchImageProcessor.Cli/BatchImageProcessor.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BatchImageProcessor.Tests/BatchImageProcessor.Tests.csproj" />
+  </Folder>
+</Solution>
