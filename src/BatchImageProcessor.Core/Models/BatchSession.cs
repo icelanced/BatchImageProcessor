@@ -1,7 +1,9 @@
-using BatchImageProcessor.Core.Interfaces;
 using BatchImageProcessor.Core.Operations;
+using BatchImageProcessor.Core.Interfaces;
 
 namespace BatchImageProcessor.Core.Models;
+
+public enum TiffCompression { None, Lzw, Deflate, Jpeg, Rle }
 
 public sealed record BatchSession
 {
@@ -19,27 +21,18 @@ public sealed record BatchSession
     public double Rotation { get; set; }
     public bool Grayscale { get; set; }
 
-    public ProcessingOptions ToProcessingOptions()
+    internal IReadOnlyList<IImageOperation> CreateOperations()
     {
-        if (Threads is < 1 or > 64)
-            throw new ArgumentOutOfRangeException(nameof(Threads), "Число потоков должно быть от 1 до 64.");
+        if (Threads is < 1 or > 64 || DeflateLevel is < 1 or > 9 || JpegQuality is < 1 or > 100)
+            throw new ArgumentException("Проверьте число потоков, уровень Deflate и качество JPEG.");
+        if (!Enum.IsDefined(Compression) || !double.IsFinite(Rotation))
+            throw new ArgumentException("Некорректный метод сжатия или угол поворота.");
         if ((Width == 0) != (Height == 0))
             throw new ArgumentException("Для изменения размера укажите обе стороны или два нуля.");
-
         var operations = new List<IImageOperation>();
-        if (Width != 0)
-            operations.Add(new ResizeOperation(Width, Height, PreserveAspectRatio));
-        if (Rotation != 0)
-            operations.Add(new RotateOperation(Rotation));
-        if (Grayscale)
-            operations.Add(new GrayscaleOperation());
-
-        var options = new ProcessingOptions
-        {
-            Operations = operations.AsReadOnly(), PreserveDates = PreserveDates,
-            Compression = Compression, DeflateLevel = DeflateLevel, JpegQuality = JpegQuality
-        };
-        options.Validate();
-        return options;
+        if (Width != 0) operations.Add(new ResizeOperation(Width, Height, PreserveAspectRatio));
+        if (Rotation != 0) operations.Add(new RotateOperation(Rotation));
+        if (Grayscale) operations.Add(new GrayscaleOperation());
+        return operations;
     }
 }

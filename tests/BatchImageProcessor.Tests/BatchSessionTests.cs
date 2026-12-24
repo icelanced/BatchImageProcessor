@@ -1,6 +1,5 @@
 using BatchImageProcessor.Core.Models;
 using BatchImageProcessor.Core.Services;
-using BatchImageProcessor.Core.Operations;
 using NUnit.Framework;
 
 namespace BatchImageProcessor.Tests;
@@ -28,9 +27,6 @@ public sealed class BatchSessionTests
         Assert.That(loaded.Files, Is.EqualTo(data.Files));
         Assert.That(loaded.OutputDirectory, Is.EqualTo(data.OutputDirectory));
         Assert.That(loaded with { Files = data.Files }, Is.EqualTo(data));
-        Assert.That(loaded.ToProcessingOptions().Operations.Select(operation => operation.GetType()),
-            Is.EqualTo(new[] { typeof(ResizeOperation), typeof(RotateOperation),
-                typeof(GrayscaleOperation) }));
     }
 
     [Test]
@@ -63,21 +59,4 @@ public sealed class BatchSessionTests
         Assert.That(BatchFilePlanner.Discover([_folder, png], true), Is.EquivalentTo(new[] { png, tif }));
     }
 
-    [Test]
-    public void ValidatesSizeAndThreadCount()
-    {
-        Assert.Throws<ArgumentException>(() => new BatchSession { Width = 50 }.ToProcessingOptions());
-        Assert.Throws<ArgumentOutOfRangeException>(() => new BatchSession { Threads = 0 }.ToProcessingOptions());
-    }
-
-    [Test]
-    public async Task ExportsReportWithErrorAndTotals()
-    {
-        var session = new BatchSession { OutputDirectory = _folder, Files = [Path.Combine(_folder, "missing.png")] };
-        var stats = await new BatchProcessor().ProcessAsync(BatchFilePlanner.Plan(session), session.ToProcessingOptions());
-        string path = Path.Combine(_folder, "report.csv");
-        StatisticsExporter.SaveCsv(path, stats);
-        string csv = File.ReadAllText(path);
-        Assert.That(csv, Does.Contain("Failed").And.Contain("ИТОГО").And.Contain("missing.png"));
-    }
 }

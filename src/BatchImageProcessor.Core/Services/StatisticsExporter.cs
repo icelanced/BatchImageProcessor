@@ -12,11 +12,11 @@ public static class StatisticsExporter
         writer.WriteLine("Входной файл;Выходной файл;Статус;Байт до;Байт после;Экономия %;Коэффициент;Страниц;Миллисекунды;Ошибка");
         foreach (var file in statistics.Results)
         {
-            var result = file.Result;
+            var result = file.Status == FileStatus.Succeeded ? file : null;
             writer.WriteLine(string.Join(';', Escape(file.Request.InputPath), Escape(file.Request.OutputPath),
                 file.Status.ToString(), Number(result?.OriginalBytes), Number(result?.OutputBytes),
                 Number(result?.SavingsPercent), Number(result?.CompressionRatio), Number(result?.PageCount),
-                Number(file.Elapsed.TotalMilliseconds), Escape(file.ErrorMessage ?? "")));
+                Number(file.Elapsed.TotalMilliseconds), Escape(file.Error ?? "")));
         }
         writer.WriteLine(string.Join(';', "ИТОГО", "", "",
             Number(statistics.OriginalBytes), Number(statistics.OutputBytes), Number(statistics.SavingsPercent),

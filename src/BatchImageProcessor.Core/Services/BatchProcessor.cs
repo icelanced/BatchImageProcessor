@@ -5,204 +5,90 @@ using BatchImageProcessor.Core.Models;
 
 namespace BatchImageProcessor.Core.Services;
 
-/// <summary>Обрабатывает независимые файлы параллельно с ограничением количества рабочих задач.</summary>
 public sealed class BatchProcessor
 {
-    private readonly IImageProcessor _imageProcessor;
-    private int _isRunning;
-
-    public BatchProcessor() : this(new MagickImageProcessor())
-    {
-    }
-
-    public BatchProcessor(IImageProcessor imageProcessor)
-    {
-        _imageProcessor = imageProcessor ?? throw new ArgumentNullException(nameof(imageProcessor));
-    }
-
-    /// <summary>Начальный прогресс и изменение после каждого завершённого задания.</summary>
+    private int _running;
     public event EventHandler<ProcessingProgressEventArgs>? ProgressChanged;
-    /// <summary>Ровно одно итоговое событие на каждое задание.</summary>
-    public event EventHandler<FileProcessedEventArgs>? FileProcessed;
-    /// <summary>Сообщения о запуске, результатах и ошибках.</summary>
-    public event EventHandler<ProcessingLogEventArgs>? LogReceived;
+    public event EventHandler<string>? LogReceived;
 
-    /// <summary>
-    /// Возвращает статистику в исходном порядке заданий, в том числе при отмене.
-    /// Ошибки отдельных файлов отражаются в результатах. Некорректные параметры
-    /// пакета приводят к исключению до записи файлов.
-    /// </summary>
-    public async Task<BatchStatistics> ProcessAsync(
-        IEnumerable<BatchFileRequest> files,
-        ProcessingOptions options,
-        int maxDegreeOfParallelism = 4,
-        CancellationToken cancellationToken = default)
+    public async Task<BatchStatistics> ProcessAsync(BatchSession session, CancellationToken token = default)
     {
-        if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
-            throw new InvalidOperationException("Этот обработчик уже выполняет пакет.");
-
+        if (Interlocked.Exchange(ref _running, 1) != 0)
+            throw new InvalidOperationException("Обработка уже выполняется.");
         try
         {
-            ArgumentNullException.ThrowIfNull(files);
-            ArgumentNullException.ThrowIfNull(options);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDegreeOfParallelism);
-            options.Validate();
+            session = session with { Files = session.Files.ToList() };
+            var operations = session.CreateOperations();
+            var requests = BatchFilePlanner.Plan(session);
+            var results = new FileResult[requests.Count];
+            var clock = Stopwatch.StartNew();
+            var sync = new object();
+            int completed = 0, failed = 0, cancelled = 0;
 
-            var requests = ValidateRequests(files);
-            // Фиксируем состав операций перед запуском. Операции должны быть потокобезопасными.
-            var batchOptions = options with { Operations = Array.AsReadOnly(options.Operations.ToArray()) };
-            return await RunAsync(requests, batchOptions, maxDegreeOfParallelism, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            Volatile.Write(ref _isRunning, 0);
-        }
-    }
-
-    private async Task<BatchStatistics> RunAsync(
-        BatchFileRequest[] requests, ProcessingOptions options,
-        int maxDegreeOfParallelism, CancellationToken cancellationToken)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        var results = new BatchFileResult[requests.Length];
-        var eventLock = new object();
-        int succeeded = 0;
-        int failed = 0;
-        int cancelled = 0;
-
-        void ReportProgress() => Publish(ProgressChanged,
-            new ProcessingProgressEventArgs(requests.Length, succeeded, failed, cancelled));
-
-        void Log(ProcessingLogLevel level, string message, string? inputPath = null)
-        {
-            lock (eventLock)
-                Publish(LogReceived, new ProcessingLogEventArgs(level, message, inputPath));
-        }
-
-        void Complete(int index, BatchFileResult file)
-        {
-            lock (eventLock)
+            void Progress(FileResult? file = null) => Publish(ProgressChanged,
+                new ProcessingProgressEventArgs(requests.Count, completed, failed, cancelled, file));
+            void Complete(int index, FileResult file)
             {
-                results[index] = file;
-                switch (file.Status)
+                lock (sync)
                 {
-                    case BatchFileStatus.Succeeded:
-                        succeeded++;
-                        Log(ProcessingLogLevel.Information, "Файл обработан.", file.Request.InputPath);
-                        break;
-                    case BatchFileStatus.Failed:
-                        failed++;
-                        Log(ProcessingLogLevel.Error, file.ErrorMessage!, file.Request.InputPath);
-                        break;
-                    case BatchFileStatus.Cancelled:
-                        cancelled++;
-                        Log(ProcessingLogLevel.Warning, "Обработка отменена.", file.Request.InputPath);
-                        break;
+                    results[index] = file;
+                    completed++;
+                    if (file.Status == FileStatus.Failed) failed++;
+                    if (file.Status == FileStatus.Cancelled) cancelled++;
+                    Publish(LogReceived, $"{Path.GetFileName(file.Request.InputPath)}: {file.Status} {file.Error}");
+                    Progress(file);
                 }
-                Publish(FileProcessed, new FileProcessedEventArgs(file));
-                ReportProgress();
             }
-        }
 
-        Log(ProcessingLogLevel.Information,
-            $"Запуск обработки: {requests.Length} файлов, до {maxDegreeOfParallelism} параллельно.");
-        ReportProgress();
-
-        try
-        {
-            await Parallel.ForEachAsync(
-                Enumerable.Range(0, requests.Length),
-                new ParallelOptions
-                {
-                    MaxDegreeOfParallelism = maxDegreeOfParallelism,
-                    CancellationToken = cancellationToken,
-                    TaskScheduler = TaskScheduler.Default
-                },
-                (index, token) =>
-                {
-                    var request = requests[index];
-                    Log(ProcessingLogLevel.Information, "Начата обработка файла.", request.InputPath);
-                    var file = ProcessFile(request, options, token);
-                    Complete(index, file);
-                    return ValueTask.CompletedTask;
-                }).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Parallel.ForEachAsync ждёт завершения уже запущенных обработчиков.
-            // Задания, до которых очередь не дошла, тоже получают итоговый статус.
-            for (int index = 0; index < requests.Length; index++)
-            {
-                if (results[index] is null)
-                    Complete(index, BatchFileResult.Cancel(requests[index]));
-            }
-        }
-
-        stopwatch.Stop();
-        var statistics = new BatchStatistics(results, stopwatch.Elapsed);
-        Log(statistics.WasCancelled ? ProcessingLogLevel.Warning : ProcessingLogLevel.Information,
-            $"Пакет завершён. Успешно: {succeeded}, ошибок: {failed}, отменено: {cancelled}.");
-        return statistics;
-    }
-
-    private BatchFileResult ProcessFile(
-        BatchFileRequest request, ProcessingOptions options, CancellationToken cancellationToken)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = _imageProcessor.Process(
-                request.InputPath, request.OutputPath, options, cancellationToken);
-            return BatchFileResult.Success(request, result);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return BatchFileResult.Cancel(request, stopwatch.Elapsed);
-        }
-        catch (Exception exception)
-        {
-            return BatchFileResult.Failure(request, exception.Message, stopwatch.Elapsed);
-        }
-    }
-
-    private static BatchFileRequest[] ValidateRequests(IEnumerable<BatchFileRequest> files)
-    {
-        var requests = files.Select(file =>
-        {
-            ArgumentNullException.ThrowIfNull(file);
-            return new BatchFileRequest(
-                Path.GetFullPath(file.InputPath), Path.GetFullPath(file.OutputPath));
-        }).ToArray();
-
-        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var inputs = requests.Select(file => file.InputPath);
-        var outputs = requests.Select(file => file.OutputPath).ToArray();
-        if (outputs.Intersect(inputs, comparer).Any())
-            throw new ArgumentException("Выходной путь совпадает с исходным файлом пакета.", nameof(files));
-        if (outputs.Distinct(comparer).Count() != outputs.Length)
-            throw new ArgumentException("Несколько заданий используют один выходной путь.", nameof(files));
-        return requests;
-    }
-
-    // Подписчики вызываются последовательно. Ошибка отображения прогресса
-    // не должна прерывать обработку или мешать остальным подписчикам.
-    private void Publish<T>(EventHandler<T>? handlers, T args) where T : EventArgs
-    {
-        if (handlers is null)
-            return;
-
-        foreach (EventHandler<T> handler in handlers.GetInvocationList())
-        {
+            Publish(LogReceived, $"Запуск: {requests.Count} файлов, {session.Threads} задач. {string.Join(", ", operations.Select(operation => operation.Name))}");
+            Progress();
             try
             {
-                handler(this, args);
+                await Parallel.ForEachAsync(Enumerable.Range(0, requests.Count), new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = session.Threads,
+                    CancellationToken = token,
+                    TaskScheduler = TaskScheduler.Default
+                }, (index, cancellation) =>
+                {
+                    Complete(index, ProcessFile(requests[index], session, operations, cancellation));
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
             }
-            catch (Exception exception)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                Debug.WriteLine($"Ошибка подписчика {typeof(T).Name}: {exception}");
+                // Уже завершённые изображения остаются, остальные получают статус отмены.
+                for (int i = 0; i < results.Length; i++)
+                    if (results[i] is null)
+                        Complete(i, new FileResult(requests[i], FileStatus.Cancelled, 0, 0, 0, TimeSpan.Zero));
             }
+            Publish(LogReceived, $"Готово: {completed - failed - cancelled}; ошибок: {failed}; отменено: {cancelled}.");
+            return new BatchStatistics(Array.AsReadOnly(results), clock.Elapsed);
+        }
+        finally { Volatile.Write(ref _running, 0); }
+    }
+
+    private static FileResult ProcessFile(BatchFileRequest file, BatchSession session, IReadOnlyList<IImageOperation> operations, CancellationToken token)
+    {
+        var clock = Stopwatch.StartNew();
+        try { return MagickImageProcessor.Process(file, session, operations, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return new FileResult(file, FileStatus.Cancelled, 0, 0, 0, clock.Elapsed);
+        }
+        catch (Exception ex)
+        {
+            return new FileResult(file, FileStatus.Failed, 0, 0, 0, clock.Elapsed, ex.Message);
+        }
+    }
+
+    private void Publish<T>(EventHandler<T>? handlers, T value)
+    {
+        if (handlers is null) return;
+        foreach (EventHandler<T> handler in handlers.GetInvocationList())
+        {
+            try { handler(this, value); }
+            catch (Exception ex) { Debug.WriteLine(ex.Message); }
         }
     }
 }

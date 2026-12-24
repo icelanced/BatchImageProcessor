@@ -17,15 +17,7 @@ public static class SessionStore
     {
         var session = JsonSerializer.Deserialize<BatchSession>(File.ReadAllText(path), Options)
             ?? throw new InvalidDataException("Пустой файл сеанса.");
-        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        if (session.Files is null || session.OutputDirectory is null || session.Format is null)
-            throw new InvalidDataException("Повреждённые параметры сеанса.");
-        return session with
-        {
-            Files = session.Files.Select(file => Path.GetFullPath(file, folder)).ToList(),
-            OutputDirectory = string.IsNullOrWhiteSpace(session.OutputDirectory) ? "" :
-                Path.GetFullPath(session.OutputDirectory, folder)
-        };
+        return Normalize(session, Path.GetDirectoryName(Path.GetFullPath(path))!);
     }
 
     public static void Save(string path, BatchSession session)
@@ -36,12 +28,7 @@ public static class SessionStore
         string temporary = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
         try
         {
-            var portable = session with
-            {
-                Files = session.Files.Select(Path.GetFullPath).ToList(),
-                OutputDirectory = string.IsNullOrWhiteSpace(session.OutputDirectory) ? "" : Path.GetFullPath(session.OutputDirectory)
-            };
-            File.WriteAllText(temporary, JsonSerializer.Serialize(portable, Options));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(Normalize(session, Environment.CurrentDirectory), Options));
             File.Move(temporary, fullPath, true);
         }
         finally
@@ -49,5 +36,16 @@ public static class SessionStore
             if (File.Exists(temporary))
                 File.Delete(temporary);
         }
+    }
+
+    private static BatchSession Normalize(BatchSession session, string folder)
+    {
+        if (session.Files is null || session.OutputDirectory is null || session.Format is null)
+            throw new InvalidDataException("Повреждённые параметры сеанса.");
+        return session with
+        {
+            Files = session.Files.Select(file => Path.GetFullPath(file, folder)).ToList(),
+            OutputDirectory = string.IsNullOrWhiteSpace(session.OutputDirectory) ? "" : Path.GetFullPath(session.OutputDirectory, folder)
+        };
     }
 }

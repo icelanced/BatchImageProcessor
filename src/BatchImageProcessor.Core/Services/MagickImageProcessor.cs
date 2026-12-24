@@ -5,36 +5,26 @@ using ImageMagick;
 
 namespace BatchImageProcessor.Core.Services;
 
-public sealed class MagickImageProcessor : IImageProcessor
+internal static class MagickImageProcessor
 {
-    public ProcessingResult Process(
-        string inputPath, string outputPath, ProcessingOptions options,
-        CancellationToken cancellationToken = default)
+    public static FileResult Process(BatchFileRequest file, BatchSession session, IReadOnlyList<IImageOperation> operations,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        options.Validate();
         cancellationToken.ThrowIfCancellationRequested();
 
-        inputPath = Path.GetFullPath(inputPath);
-        outputPath = Path.GetFullPath(outputPath);
-        var inputFormat = ResolveFormat(inputPath);
-        var format = ResolveFormat(outputPath);
-        if (File.Exists(outputPath))
-            throw new IOException("Выходной файл уже существует. Выберите другое имя.");
+        var format = ResolveFormat(file.OutputPath);
 
         var stopwatch = Stopwatch.StartNew();
-        var original = new FileInfo(inputPath);
+        var original = new FileInfo(file.InputPath);
         long originalBytes = original.Length;
-        DateTime created = original.CreationTimeUtc;
-        DateTime modified = original.LastWriteTimeUtc;
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        string temporaryPath = Path.Combine(Path.GetDirectoryName(outputPath)!,
-            $".{Guid.NewGuid():N}.tmp");
+        var (created, modified) = (original.CreationTimeUtc, original.LastWriteTimeUtc);
+        string directory = Directory.CreateDirectory(Path.GetDirectoryName(file.OutputPath)!).FullName;
+        string temporaryPath = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
 
         try
         {
-            using var input = File.OpenRead(inputPath);
-            using var images = new MagickImageCollection(input, new MagickReadSettings { Format = inputFormat });
+            using var input = File.OpenRead(file.InputPath);
+            using var images = new MagickImageCollection(input, new MagickReadSettings { Format = ResolveFormat(file.InputPath) });
             if (images.Count == 0)
                 throw new InvalidDataException("Изображение не содержит страниц.");
             if (images.Count > 1 && format != MagickFormat.Tiff)
@@ -43,7 +33,7 @@ public sealed class MagickImageProcessor : IImageProcessor
             foreach (var image in images)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                foreach (var operation in options.Operations)
+                foreach (var operation in operations)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     operation.Execute(image);
@@ -51,9 +41,9 @@ public sealed class MagickImageProcessor : IImageProcessor
 
                 image.Format = format;
                 if (format == MagickFormat.Tiff)
-                    ConfigureTiff(image, options);
+                    ConfigureTiff(image, session);
                 else if (format == MagickFormat.Jpeg)
-                    ConfigureJpeg(image, options.JpegQuality);
+                    ConfigureJpeg(image, session.JpegQuality);
             }
 
             // TIFF-кодек перечитывает таблицы страниц при записи многостраничного файла.
@@ -63,7 +53,7 @@ public sealed class MagickImageProcessor : IImageProcessor
 
             cancellationToken.ThrowIfCancellationRequested();
             long outputBytes = new FileInfo(temporaryPath).Length;
-            if (options.PreserveDates)
+            if (session.PreserveDates)
             {
                 File.SetCreationTimeUtc(temporaryPath, created);
                 File.SetLastWriteTimeUtc(temporaryPath, modified);
@@ -71,8 +61,8 @@ public sealed class MagickImageProcessor : IImageProcessor
 
             // Переименование в той же папке публикует только готовый файл.
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporaryPath, outputPath, overwrite: false);
-            return new ProcessingResult(inputPath, outputPath, originalBytes,
+            File.Move(temporaryPath, file.OutputPath, overwrite: false);
+            return new FileResult(file, FileStatus.Succeeded, originalBytes,
                 outputBytes, images.Count, stopwatch.Elapsed);
         }
         finally
@@ -93,23 +83,23 @@ public sealed class MagickImageProcessor : IImageProcessor
             _ => throw new NotSupportedException("Неподдерживаемое расширение файла.")
         };
 
-    private static void ConfigureTiff(IMagickImage<ushort> image, ProcessingOptions options)
+    private static void ConfigureTiff(IMagickImage<ushort> image, BatchSession session)
     {
-        image.Settings.Compression = options.Compression switch
+        image.Settings.Compression = session.Compression switch
         {
             TiffCompression.None => CompressionMethod.NoCompression,
             TiffCompression.Lzw => CompressionMethod.LZW,
             TiffCompression.Deflate => CompressionMethod.Zip,
             TiffCompression.Jpeg => CompressionMethod.JPEG,
             TiffCompression.Rle => CompressionMethod.RLE,
-            _ => throw new ArgumentOutOfRangeException(nameof(options))
+            _ => throw new ArgumentOutOfRangeException(nameof(session))
         };
 
         // TIFF-кодек ImageMagick использует десятки Quality как уровень Deflate.
-        if (options.Compression == TiffCompression.Deflate)
-            image.Quality = (uint)(options.DeflateLevel * 10);
-        if (options.Compression == TiffCompression.Jpeg)
-            ConfigureJpeg(image, options.JpegQuality);
+        if (session.Compression == TiffCompression.Deflate)
+            image.Quality = (uint)(session.DeflateLevel * 10);
+        if (session.Compression == TiffCompression.Jpeg)
+            ConfigureJpeg(image, session.JpegQuality);
     }
 
     private static void ConfigureJpeg(IMagickImage<ushort> image, int quality)

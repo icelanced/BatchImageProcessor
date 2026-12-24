@@ -1,6 +1,6 @@
 # BatchImageProcessor — пакетная обработка изображений
 
-Учебный проект темы №10. Автор: Максим Ночной. C# / .NET 10, WPF, MVVM (привязка данных к ViewModel), Magick.NET Q16, System.CommandLine, NUnit.
+Учебный проект темы №10. Автор: Максим Ночной. C# / .NET 10, WPF, Magick.NET Q16, System.CommandLine, NUnit.
 
 ## Запуск
 
@@ -27,7 +27,7 @@ dotnet publish src/BatchImageProcessor.Cli -c Release -r win-x64 --self-containe
 ## Архитектура
 
 - Core — модели, классы операций, интерфейсы, обработка TIFF, планирование пакета, многопоточность и статистика, JSON и CSV.
-- GUI — графический интерфейс WPF с ViewModel и ObservableCollection, подписка на события Core с обновлением через Dispatcher.
+- GUI — окно WPF, ObservableCollection и привязка данных, подписка на события Core с обновлением через Dispatcher.
 - CLI — командный интерфейс через System.CommandLine, использующий те же модели, BatchProcessor и SessionStore.
 - Tests — NUnit-тесты и интеграционные сценарии с реальными изображениями.
 
@@ -35,14 +35,13 @@ dotnet publish src/BatchImageProcessor.Cli -c Release -r win-x64 --self-containe
 
 | Файл | Что объяснять на защите |
 |---|---|
-| `Models/BatchSession.cs` | Состояние GUI/CLI и создание операций из параметров пользователя |
-| `Models/ProcessingOptions.cs` | Единый набор параметров обработки одного файла, включая TIFF |
+| `Models/BatchSession.cs` | Единые настройки GUI/CLI, валидация и создание операций |
 | `Operations/ImageOperations.cs` | Интерфейс реализуется через общий базовый класс, каждая операция имеет собственный `Execute` |
 | `Services/BatchFilePlanner.cs` | Поиск исходных изображений и выбор свободных выходных имён |
 | `Services/MagickImageProcessor.cs` | Загрузка, применение операций, сжатие, сохранение и измерение размера одного файла |
 | `Services/BatchProcessor.cs` | Параллельное выполнение заданий, отмена, обработка ошибок и отправка событий |
-| `Events/ProcessingEvents.cs` | Данные событий прогресса, результата и журнала |
-| `Models/ProcessingResults.cs` | Результат отдельного файла и итоговая статистика пакета |
+| `Events/ProcessingEvents.cs` | Данные события прогресса и результата отдельного файла |
+| `Models/ProcessingResults.cs` | FileResult и итоговая статистика пакета |
 | `Services/SessionStore.cs` | Сохранение и восстановление параметров в JSON |
 
 ```mermaid
@@ -93,16 +92,16 @@ TIFF поддерживает None, LZW, Deflate (уровни 1–9), JPEG (к�
 
 ## Многопоточность, ООП и статистика
 
-IImageOperation и абстрактный ImageOperationBase задают контракт операций. IImageProcessor реализован MagickImageProcessor. BatchProcessor использует Parallel.ForEachAsync с ограничением количества задач и событиями ProgressChanged, FileProcessed, LogReceived. CancellationToken останавливает запуск новых задач и позволяет текущим операциям завершиться на безопасной границе. Частично созданные файлы удаляются.
+IImageOperation и абстрактный ImageOperationBase задают контракт операций. MagickImageProcessor обрабатывает один файл. BatchProcessor использует Parallel.ForEachAsync с ограничением количества задач и событиями ProgressChanged и LogReceived. ProgressChanged передаёт прогресс и результат завершённого файла. CancellationToken останавливает запуск новых задач и позволяет текущим операциям завершиться на безопасной границе. Частично созданные файлы удаляются.
 
 Краткое объяснение алгоритма для защиты:
 
-1. GUI или CLI формирует `BatchSession`. Из неё получаем список входных и выходных путей и `ProcessingOptions` с коллекцией операций.
+1. GUI или CLI формирует `BatchSession`. `BatchProcessor` проверяет её настройки, создаёт коллекцию операций и планирует входные и выходные пути.
 2. `BatchProcessor` передаёт независимые задания в `Parallel.ForEachAsync`. Лимит потоков задаётся параметром пользователя.
 3. `MagickImageProcessor` открывает файл через Magick.NET и последовательно вызывает `Execute` у каждой операции. Затем выбирает формат и метод сжатия, записывает временный файл, переносит даты и публикует результат.
 4. `BatchProcessor` собирает результаты. Через события интерфейс получает прогресс и сообщения, а `BatchStatistics` считает общий объём, экономию и время. Один ошибочный файл отражается в журнале, остальные продолжают обрабатываться.
 
-Полиморфизм виден в цикле `foreach (var operation in options.Operations)`: обработчик вызывает один метод `Execute`, а конкретный класс выполняет изменение размера, вращение или перевод в оттенки серого.
+Полиморфизм виден в цикле `foreach (var operation in operations)`: обработчик вызывает один метод `Execute`, а конкретный класс выполняет изменение размера, вращение или перевод в оттенки серого.
 
 Результаты сохраняются в первоначальном порядке заданий. Общая экономия = (1 − сумма размеров результатов / сумма исходных размеров) × 100%; коэффициент = сумма исходных размеров / сумма размеров результатов. Суммы учитывают только успешные файлы. Отрицательная экономия означает увеличение файла. Общее время измеряется одним Stopwatch.
 

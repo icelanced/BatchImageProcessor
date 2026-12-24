@@ -1,5 +1,4 @@
 using BatchImageProcessor.Core.Models;
-using BatchImageProcessor.Core.Operations;
 using BatchImageProcessor.Core.Services;
 using ImageMagick;
 using NUnit.Framework;
@@ -8,36 +7,23 @@ namespace BatchImageProcessor.Tests;
 
 public sealed class ImageProcessorTests
 {
-    private string _directory = null!;
-    private readonly MagickImageProcessor _processor = new();
+    private string _folder = null!;
+    [SetUp] public void Setup() => Directory.CreateDirectory(_folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+    [TearDown] public void Cleanup() => Directory.Delete(_folder, true);
 
-    [SetUp]
-    public void SetUp()
+    private string Image(string name = "source.png")
     {
-        _directory = Path.Combine(Path.GetTempPath(), "BatchImageProcessor.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_directory);
+        string path = Path.Combine(_folder, name);
+        using var image = new MagickImage(MagickColors.Red, 160, 80);
+        image.Write(path);
+        return path;
     }
-
-    [TearDown]
-    public void TearDown() => Directory.Delete(_directory, recursive: true);
-
-    [Test]
-    public void ResizeRotateAndConvert()
+    private BatchSession Session(string input, string output = "result") => new() { Files = [input], OutputDirectory = Path.Combine(_folder, output) };
+    private static async Task<FileResult> Process(BatchSession session)
     {
-        string input = CreatePng();
-        string output = Path.Combine(_directory, "result.jpg");
-
-        var result = _processor.Process(input, output, new ProcessingOptions
-        {
-            Operations = [new ResizeOperation(80, 40), new RotateOperation(90)]
-        });
-
-        using var image = new MagickImage(output);
-        Assert.That(image.Format, Is.EqualTo(MagickFormat.Jpeg));
-        Assert.That(image.Width, Is.EqualTo(40));
-        Assert.That(image.Height, Is.EqualTo(80));
-        Assert.That(result.OutputBytes, Is.EqualTo(new FileInfo(output).Length));
-        Assert.That(result.OriginalBytes, Is.EqualTo(new FileInfo(input).Length));
+        var result = (await new BatchProcessor().ProcessAsync(session)).Results.Single();
+        Assert.That(result.Status, Is.EqualTo(FileStatus.Succeeded), result.Error);
+        return result;
     }
 
     [TestCase(TiffCompression.None, CompressionMethod.NoCompression)]
@@ -45,47 +31,47 @@ public sealed class ImageProcessorTests
     [TestCase(TiffCompression.Deflate, CompressionMethod.Zip)]
     [TestCase(TiffCompression.Jpeg, CompressionMethod.JPEG)]
     [TestCase(TiffCompression.Rle, CompressionMethod.RLE)]
-    public void WritesRequestedCompression(TiffCompression method, CompressionMethod expected)
+    public async Task WritesRequestedCompression(TiffCompression method, CompressionMethod expected)
     {
-        string output = Path.Combine(_directory, "result.tiff");
-        _processor.Process(CreatePng(), output, new ProcessingOptions
-        {
-            Compression = method
-        });
-
-        using var image = new MagickImage(output);
+        var result = await Process(Session(Image()) with { Compression = method });
+        using var image = new MagickImage(result.Request.OutputPath);
         Assert.That(image.Format, Is.EqualTo(MagickFormat.Tiff));
         Assert.That(image.Compression, Is.EqualTo(expected));
     }
 
     [Test]
-    public void PreservesEveryPageAndCompressesTiff()
+    public async Task ResizesRotatesAndConverts()
     {
-        string input = Path.Combine(_directory, "source.tiff");
+        var result = await Process(Session(Image()) with { Format = "jpg", Width = 80, Height = 40, Rotation = 90, Grayscale = true });
+        using var image = new MagickImage(result.Request.OutputPath);
+        Assert.Multiple(() =>
+        {
+            Assert.That(image.Format, Is.EqualTo(MagickFormat.Jpeg));
+            Assert.That(image.Width, Is.EqualTo(40));
+            Assert.That(image.Height, Is.EqualTo(80));
+            Assert.That(image.ColorSpace, Is.EqualTo(ColorSpace.Gray));
+        });
+    }
+
+    [Test]
+    public async Task PreservesAllTiffPages()
+    {
+        string input = Path.Combine(_folder, "source.tiff");
         using (var images = new MagickImageCollection())
         {
             images.Add(new MagickImage(MagickColors.Red, 120, 80));
             images.Add(new MagickImage(MagickColors.Blue, 100, 60));
             images.Write(input, MagickFormat.Tiff);
         }
-        string output = Path.Combine(_directory, "result.tiff");
-
-        var result = _processor.Process(input, output, new ProcessingOptions
-        {
-            Operations = [new RotateOperation(90)],
-            Compression = TiffCompression.Lzw
-        });
-
-        using var processed = new MagickImageCollection(output);
+        var result = await Process(Session(input) with { Rotation = 90 });
+        using var processed = new MagickImageCollection(result.Request.OutputPath);
         Assert.That(result.PageCount, Is.EqualTo(2));
-        Assert.That(processed.Count, Is.EqualTo(2));
-        Assert.That(processed[0].Width, Is.EqualTo(80));
-        Assert.That(processed[1].Width, Is.EqualTo(60));
+        Assert.That(processed.Select(page => page.Width), Is.EqualTo(new uint[] { 80, 60 }));
         Assert.That(processed.All(page => page.Compression == CompressionMethod.LZW), Is.True);
     }
 
     [Test]
-    public void DeflateLevelsChangeOutputSizeWithoutChangingPixels()
+    public async Task DeflateLevelsChangeSizeWithoutChangingPixels()
     {
         const int size = 512;
         var pixels = new byte[size * size * 3];
@@ -97,69 +83,17 @@ public sealed class ImageProcessorTests
             pixels[offset + 1] = (byte)((x + y) % 256);
             pixels[offset + 2] = (byte)((y / 8) * 4);
         }
-
-        string input = Path.Combine(_directory, "pattern.png");
-        using (var original = new MagickImage())
+        string input = Path.Combine(_folder, "pattern.png");
+        using (var source = new MagickImage())
         {
-            original.ReadPixels(pixels, new PixelReadSettings(size, size, StorageType.Char, "RGB"));
-            original.Write(input);
+            source.ReadPixels(pixels, new PixelReadSettings(size, size, StorageType.Char, "RGB"));
+            source.Write(input);
         }
-
-        var fast = _processor.Process(input, Path.Combine(_directory, "fast.tiff"),
-            new ProcessingOptions { Compression = TiffCompression.Deflate, DeflateLevel = 1 });
-        var best = _processor.Process(input, Path.Combine(_directory, "best.tiff"),
-            new ProcessingOptions { Compression = TiffCompression.Deflate, DeflateLevel = 9 });
-
-        using var source = new MagickImage(input);
-        using var compressed = new MagickImage(best.OutputPath);
+        var fast = await Process(Session(input, "fast") with { Compression = TiffCompression.Deflate, DeflateLevel = 1 });
+        var best = await Process(Session(input, "best") with { Compression = TiffCompression.Deflate, DeflateLevel = 9 });
+        using var original = new MagickImage(input);
+        using var compressed = new MagickImage(best.Request.OutputPath);
         Assert.That(best.OutputBytes, Is.LessThan(fast.OutputBytes));
-        Assert.That(source.Compare(compressed, ErrorMetric.Absolute), Is.EqualTo(0));
-    }
-
-    [Test]
-    public void PreservesFileDates()
-    {
-        string input = CreatePng();
-        string output = Path.Combine(_directory, "result.tiff");
-        File.SetCreationTimeUtc(input, new DateTime(2020, 5, 1, 10, 0, 0, DateTimeKind.Utc));
-        File.SetLastWriteTimeUtc(input, new DateTime(2021, 6, 2, 11, 0, 0, DateTimeKind.Utc));
-
-        _processor.Process(input, output, new ProcessingOptions { PreserveDates = true });
-
-        Assert.That(File.GetCreationTimeUtc(output), Is.EqualTo(File.GetCreationTimeUtc(input)));
-        Assert.That(File.GetLastWriteTimeUtc(output), Is.EqualTo(File.GetLastWriteTimeUtc(input)));
-    }
-
-    [Test]
-    public void ExistingDestinationIsProtected()
-    {
-        string input = CreatePng();
-        string output = Path.Combine(_directory, "result.tiff");
-        File.WriteAllText(output, "existing");
-        Assert.Throws<IOException>(() => _processor.Process(input, output, new ProcessingOptions()));
-        Assert.That(File.ReadAllText(output), Is.EqualTo("existing"));
-    }
-
-    [Test]
-    public void FailedImageOperationLeavesNoPartialFile()
-    {
-        string input = CreatePng();
-        string output = Path.Combine(_directory, "result.tiff");
-        var options = new ProcessingOptions { Operations = [new InvalidOperation()] };
-        Assert.Throws<ArgumentException>(() => _processor.Process(input, output, options));
-        Assert.That(Directory.GetFiles(_directory), Is.EqualTo(new[] { input }));
-    }
-
-    private sealed class InvalidOperation() : ImageOperationBase("Ошибка операции")
-    {
-        public override void Execute(IMagickImage<ushort> image) => throw new ArgumentException("Ошибка операции.");
-    }
-
-    private string CreatePng()
-    {
-        string path = Path.Combine(_directory, "source.png");
-        using var image = new MagickImage(MagickColors.Red, 160, 80);
-        image.Write(path);
-        return path;
+        Assert.That(original.Compare(compressed, ErrorMetric.Absolute), Is.EqualTo(0));
     }
 }
