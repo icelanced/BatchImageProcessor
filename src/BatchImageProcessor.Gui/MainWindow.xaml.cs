@@ -1,11 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Markup;
 using BatchImageProcessor.Core.Models;
 using BatchImageProcessor.Core.Services;
@@ -54,16 +52,6 @@ public partial class MainWindow : Window
         });
     }
 
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-        int dark = 1;
-        DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
-    }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
-
     private void ChooseTiff(object sender, RoutedEventArgs e) => _vm.Format = "tiff";
     private void ResetSettings(object sender, RoutedEventArgs e) => _vm.ResetSettings();
 
@@ -110,9 +98,7 @@ public partial class MainWindow : Window
     private void ClearFiles(object sender, RoutedEventArgs e)
     {
         _vm.Files.Clear();
-        _vm.Logs.Clear();
-        _vm.Progress = 0;
-        _vm.Statistics = null;
+        _vm.ResetResults();
         _vm.Message = "Добавьте изображения для обработки.";
     }
 
@@ -124,9 +110,7 @@ public partial class MainWindow : Window
             try
             {
                 _vm.Restore(SessionStore.Load(dialog.FileName));
-                _vm.Statistics = null;
-                _vm.Logs.Clear();
-                _vm.Progress = 0;
+                _vm.ResetResults();
                 _vm.Message = "Сеанс загружен.";
             }
             catch (Exception ex) { _vm.Message = ex.Message; }
@@ -152,11 +136,7 @@ public partial class MainWindow : Window
             var session = CaptureSession();
             var options = session.ToProcessingOptions();
             var request = BatchFilePlanner.Plan(session);
-            _vm.Statistics = null;
-            foreach (var row in _vm.Files)
-                row.Reset();
-            _vm.Logs.Clear();
-            _vm.Progress = 0;
+            _vm.ResetResults();
             _vm.Busy = true;
             _cancellation = new CancellationTokenSource();
             var s = await _processor.ProcessAsync(request, options, session.Threads, _cancellation.Token);

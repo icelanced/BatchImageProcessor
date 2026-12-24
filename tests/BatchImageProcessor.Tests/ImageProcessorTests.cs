@@ -141,13 +141,18 @@ public sealed class ImageProcessorTests
     }
 
     [Test]
-    public void InvalidCropLeavesNoPartialFile()
+    public void FailedImageOperationLeavesNoPartialFile()
     {
         string input = CreatePng();
         string output = Path.Combine(_directory, "result.tiff");
-        var options = new ProcessingOptions { Operations = [new CropOperation(0, 0, 2000, 30)] };
+        var options = new ProcessingOptions { Operations = [new InvalidOperation()] };
         Assert.Throws<ArgumentException>(() => _processor.Process(input, output, options));
         Assert.That(Directory.GetFiles(_directory), Is.EqualTo(new[] { input }));
+    }
+
+    private sealed class InvalidOperation() : ImageOperationBase("Ошибка операции")
+    {
+        public override void Execute(IMagickImage<ushort> image) => throw new ArgumentException("Ошибка операции.");
     }
 
     private string CreatePng()

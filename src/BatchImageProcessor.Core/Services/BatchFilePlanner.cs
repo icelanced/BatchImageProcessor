@@ -19,20 +19,18 @@ public static class BatchFilePlanner
         foreach (var input in inputs)
         {
             string path = Path.GetFullPath(input);
+            IEnumerable<string> found;
             if (Directory.Exists(path))
-            {
-                foreach (string file in Directory.EnumerateFiles(path, "*",
-                    recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly).Where(IsSupported))
-                    if (unique.Add(file))
-                        yield return file;
-            }
+                found = Directory.EnumerateFiles(path, "*",
+                    recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly).Where(IsSupported);
             else if (IsSupported(path))
-            {
-                if (unique.Add(path))
-                    yield return path;
-            }
+                found = [path];
             else
                 throw new ArgumentException($"Неподдерживаемый путь: {path}");
+
+            foreach (string file in found)
+                if (unique.Add(file))
+                    yield return file;
         }
     }
 

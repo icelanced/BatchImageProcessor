@@ -34,17 +34,12 @@ public sealed class FileRow(string path) : Bindable
         catch (UnauthorizedAccessException) { return 0; }
     }
 
-    public void Apply(BatchFileResult file)
+    public void Apply(BatchFileResult? file)
     {
         _file = file;
         Notify(null);
     }
 
-    public void Reset()
-    {
-        _file = null;
-        Notify(null);
-    }
 }
 
 public abstract class Bindable : INotifyPropertyChanged
@@ -81,7 +76,6 @@ public sealed class MainViewModel : Bindable
     {
         Statistics = null;
         Notify(nameof(FileCount));
-        Notify(nameof(BeforeTotal));
     };
 
     public string FileCount => $"Файлов: {Files.Count}";
@@ -92,7 +86,6 @@ public sealed class MainViewModel : Bindable
         set
         {
             _statistics = value;
-            Notify(nameof(Statistics));
             Notify(nameof(BeforeTotal));
             Notify(nameof(AfterTotal));
             Notify(nameof(SavingsTotal));
@@ -149,6 +142,15 @@ public sealed class MainViewModel : Bindable
             Files.Add(new FileRow(file));
 
         SetSettings(session);
+    }
+
+    public void ResetResults()
+    {
+        Statistics = null;
+        Logs.Clear();
+        Progress = 0;
+        foreach (var file in Files)
+            file.Apply(null);
     }
 
     public void ResetSettings() => SetSettings(new BatchSession { OutputDirectory = OutputDirectory });

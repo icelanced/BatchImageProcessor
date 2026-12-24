@@ -20,7 +20,7 @@ public sealed class BatchSessionTests
             Files = [Path.Combine(_folder, "image.png")], OutputDirectory = _folder,
             Format = "tiff", Compression = TiffCompression.Deflate, DeflateLevel = 9,
             Threads = 3, PreserveDates = false, Width = 600, Height = 400, Rotation = 90,
-            CropWidth = 100, CropHeight = 100, FlipHorizontal = true, Grayscale = true
+            Grayscale = true
         };
         SessionStore.Save(path, data);
         var loaded = SessionStore.Load(path);
@@ -29,8 +29,8 @@ public sealed class BatchSessionTests
         Assert.That(loaded.OutputDirectory, Is.EqualTo(data.OutputDirectory));
         Assert.That(loaded with { Files = data.Files }, Is.EqualTo(data));
         Assert.That(loaded.ToProcessingOptions().Operations.Select(operation => operation.GetType()),
-            Is.EqualTo(new[] { typeof(CropOperation), typeof(ResizeOperation), typeof(RotateOperation),
-                typeof(FlipOperation), typeof(GrayscaleOperation) }));
+            Is.EqualTo(new[] { typeof(ResizeOperation), typeof(RotateOperation),
+                typeof(GrayscaleOperation) }));
     }
 
     [Test]

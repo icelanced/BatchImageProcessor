@@ -27,13 +27,7 @@ var width = Add("--width", "Новая ширина.", defaults.Width);
 var height = Add("--height", "Новая высота.", defaults.Height);
 var exact = Add("--exact-size", "Изменять пропорции при изменении размера.", !defaults.PreserveAspectRatio);
 var rotate = Add("--rotate", "Вращение в градусах.", defaults.Rotation);
-var flipH = Add("--flip-horizontal", "Горизонтальное отражение.", defaults.FlipHorizontal);
-var flipV = Add("--flip-vertical", "Вертикальное отражение.", defaults.FlipVertical);
 var gray = Add("--grayscale", "Оттенки серого.", defaults.Grayscale);
-var cropX = Add("--crop-x", "Координата X обрезки.", defaults.CropX);
-var cropY = Add("--crop-y", "Координата Y обрезки.", defaults.CropY);
-var cropW = Add("--crop-width", "Ширина обрезки.", defaults.CropWidth);
-var cropH = Add("--crop-height", "Высота обрезки.", defaults.CropHeight);
 var sessionPath = Add("--session", "Загрузить сохранённый JSON-сеанс.", "");
 var saveSession = Add("--save-session", "Записать конфигурацию в JSON.", "");
 var report = Add("--report", "Сохранить CSV-отчёт.", "");
@@ -61,9 +55,7 @@ process.SetAction(async (parsed, token) =>
                 JpegQuality = parsed.GetValue(quality), Threads = parsed.GetValue(threads),
                 PreserveDates = parsed.GetValue(dates), Width = parsed.GetValue(width), Height = parsed.GetValue(height),
                 PreserveAspectRatio = !parsed.GetValue(exact), Rotation = parsed.GetValue(rotate),
-                FlipHorizontal = parsed.GetValue(flipH), FlipVertical = parsed.GetValue(flipV),
-                Grayscale = parsed.GetValue(gray), CropX = parsed.GetValue(cropX), CropY = parsed.GetValue(cropY),
-                CropWidth = parsed.GetValue(cropW), CropHeight = parsed.GetValue(cropH)
+                Grayscale = parsed.GetValue(gray)
             };
         }
 

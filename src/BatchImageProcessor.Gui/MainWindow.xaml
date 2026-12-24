@@ -142,7 +142,7 @@
                             </StackPanel>
                             <StackPanel Visibility="{Binding IsChecked, ElementName=EditMode, Converter={StaticResource VisibleWhenTrue}}">
                                 <TextBlock Text="Поворот, градусы" Style="{StaticResource Label}"/><TextBox Text="{Binding Settings.Rotation,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
-                                <CheckBox Content="Отразить по горизонтали" IsChecked="{Binding Settings.FlipHorizontal}"/><CheckBox Content="Отразить по вертикали" IsChecked="{Binding Settings.FlipVertical}"/><CheckBox Content="Оттенки серого" IsChecked="{Binding Settings.Grayscale}"/>
+                                <CheckBox Content="Оттенки серого" IsChecked="{Binding Settings.Grayscale}"/>
                             </StackPanel>
                             <Border Background="#14171C" Padding="11" CornerRadius="8" Margin="0,11,0,0">
                                 <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
@@ -155,13 +155,6 @@
                             <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,10,0,0">
                                 <Expander Header="Дополнительные параметры">
                                     <StackPanel><TextBlock Text="Параллельных задач (1–64)" Style="{StaticResource Label}"/><TextBox Text="{Binding Settings.Threads,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/>
-                                        <TextBlock Text="Обрезка (пиксели, 0 × 0 = без обрезки)" Style="{StaticResource Label}"/>
-                                        <UniformGrid Columns="2">
-                                            <StackPanel Margin="0,0,5,5"><TextBlock Text="X" Style="{StaticResource MutedText}"/><TextBox Text="{Binding Settings.CropX,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
-                                            <StackPanel Margin="5,0,0,5"><TextBlock Text="Y" Style="{StaticResource MutedText}"/><TextBox Text="{Binding Settings.CropY,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
-                                            <StackPanel Margin="0,0,5,5"><TextBlock Text="Ширина" Style="{StaticResource MutedText}"/><TextBox Text="{Binding Settings.CropWidth,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
-                                            <StackPanel Margin="5,0,0,5"><TextBlock Text="Высота" Style="{StaticResource MutedText}"/><TextBox Text="{Binding Settings.CropHeight,UpdateSourceTrigger=PropertyChanged,ValidatesOnExceptions=True}"/></StackPanel>
-                                        </UniformGrid>
                                     </StackPanel>
                                 </Expander>
                             </Border>

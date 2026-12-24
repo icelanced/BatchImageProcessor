@@ -177,15 +177,12 @@ public sealed class BatchProcessor
         }).ToArray();
 
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var inputs = requests.Select(file => file.InputPath).ToHashSet(comparer);
-        var outputs = new HashSet<string>(comparer);
-        foreach (var request in requests)
-        {
-            if (inputs.Contains(request.OutputPath))
-                throw new ArgumentException("Выходной путь совпадает с исходным файлом пакета.", nameof(files));
-            if (!outputs.Add(request.OutputPath))
-                throw new ArgumentException("Несколько заданий используют один выходной путь.", nameof(files));
-        }
+        var inputs = requests.Select(file => file.InputPath);
+        var outputs = requests.Select(file => file.OutputPath).ToArray();
+        if (outputs.Intersect(inputs, comparer).Any())
+            throw new ArgumentException("Выходной путь совпадает с исходным файлом пакета.", nameof(files));
+        if (outputs.Distinct(comparer).Count() != outputs.Length)
+            throw new ArgumentException("Несколько заданий используют один выходной путь.", nameof(files));
         return requests;
     }
 

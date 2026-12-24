@@ -13,8 +13,7 @@ public static class HelpText
           --compression None|Lzw|Deflate|Jpeg|Rle
           --level 1–9  --quality 1–100  --threads 1–64  --preserve-dates
           --width <px> --height <px> --exact-size --rotate <градусы>
-          --crop-x <px> --crop-y <px> --crop-width <px> --crop-height <px>
-          --flip-horizontal --flip-vertical --grayscale
+          --grayscale
           --session <json> --report <csv> --save-session <json> --help
         """;
 }
