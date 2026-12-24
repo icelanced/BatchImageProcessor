@@ -15,14 +15,13 @@ dotnet test
 dotnet run --project src/BatchImageProcessor.Gui
 ```
 
-В рабочей папке Codex имеется локальный SDK 10.0.405. Команды из корня решения для работы с уже скачанными NuGet-пакетами:
+### Создание готовой сборки
+
+Выполните из корня репозитория после установки .NET 10 SDK. Готовые программы будут в папке `release`.
 
 ```powershell
-$env:DOTNET_CLI_HOME = (Resolve-Path ../../work/cli-home).Path
-$env:NUGET_PACKAGES = (Resolve-Path ../../work/packages).Path
-& ../../work/dotnet/dotnet.exe restore --source $env:NUGET_PACKAGES -m:1 -nr:false
-& ../../work/dotnet/dotnet.exe build --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
-& ../../work/dotnet/dotnet.exe test --no-build --no-restore -m:1
+dotnet publish src/BatchImageProcessor.Gui -c Release -r win-x64 --self-contained false -o ./release
+dotnet publish src/BatchImageProcessor.Cli -c Release -r win-x64 --self-contained false -o ./release
 ```
 
 ## Архитектура
