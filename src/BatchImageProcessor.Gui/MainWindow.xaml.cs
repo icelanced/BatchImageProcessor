@@ -29,7 +29,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public IReadOnlyDictionary<TiffCompression, string> CompressionLabels { get; } = new Dictionary<TiffCompression, string>
     {
         [TiffCompression.None] = "Без сжатия", [TiffCompression.Lzw] = "LZW · без потерь",
-        [TiffCompression.Deflate] = "Deflate · без потерь", [TiffCompression.Jpeg] = "JPEG · с потерями",
+        [TiffCompression.Deflate] = "ZIP (Deflate) · без потерь", [TiffCompression.Jpeg] = "JPEG · с потерями",
         [TiffCompression.Rle] = "RLE · без потерь"
     };
     public string Format { get => Settings.Format; set { Settings.Format = value; Notify(nameof(Format)); } }
